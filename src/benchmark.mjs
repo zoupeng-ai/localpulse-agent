@@ -614,3 +614,399 @@ export async function runStormBenchmark(options = {}) {
     },
   };
 }
+
+/**
+ * Scenario 2 Generator: Nighttime Quiet-Hours / Do-Not-Disturb stream (02:00-02:05 UTC).
+ * Heavy non-urgent chatter, newsletters, and webhook noise mixed with critical overnight P0 incidents.
+ */
+export function generateQuietHoursStream(options = {}) {
+  const eventCount = Math.max(100, Math.min(2000, Math.floor(Number(options.eventCount ?? 500))));
+  const seed = Math.floor(Number(options.seed ?? 20261217));
+  const durationSec = Math.max(60, Math.floor(Number(options.durationSec ?? 300)));
+  const rand = mulberry32(seed);
+  const baseEpochMs = Date.UTC(2026, 11, 16, 2, 0, 0); // 02:00 AM Quiet Hours
+
+  const events = [];
+  let seq = 1;
+
+  const p0Templates = [
+    { source: 'pagerduty', sender: 'oncall-pagerduty', title: 'SEV0 Overnight database primary failover failed', body: 'Production down: replica promotion stalled; rollback required.' },
+    { source: 'alert', sender: 'security-bot', title: 'Security alert: CVE-2026-9910 secret leaked in prod bucket', body: 'Immediate credential rotation required.' },
+    { source: 'email-direct', sender: 'stripe-billing', title: 'Urgent: Payment failed on primary settlement account', body: 'Immediate action needed to prevent outage.' },
+    { source: 'pagerduty', sender: 'oncall', title: 'SEV1 Production outage: auth token verifier 503 spike', body: 'Login error rate exceeded 25%.' },
+  ];
+
+  const p0Count = Math.max(8, Math.round(eventCount * 0.02));
+  const p1Count = Math.max(10, Math.round(eventCount * 0.04));
+  const p2Count = Math.round(eventCount * 0.16);
+  const spamCount = Math.round(eventCount * 0.28);
+  const stormCount = Math.max(0, eventCount - p0Count - p1Count - p2Count - spamCount);
+
+  for (let i = 0; i < p0Count; i += 1) {
+    const tpl = p0Templates[i % p0Templates.length];
+    const offsetSec = Math.round(durationSec * (0.1 + rand() * 0.8));
+    events.push({
+      id: `qh_p0_${seq++}`,
+      source: tpl.source,
+      sender: tpl.sender,
+      threadId: `qh_incident_${i + 1}`,
+      title: `${tpl.title} [Night #${i + 1}]`,
+      body: `${tpl.body} Quiet-hours incident token qh-${100 + i}.`,
+      tsMs: baseEpochMs + offsetSec * 1000 + Math.floor(rand() * 800),
+      promptTokens: 210,
+      completionTokens: 85,
+      groundTruthTier: 'P0',
+    });
+  }
+
+  for (let i = 0; i < p1Count; i += 1) {
+    const offsetSec = Math.floor(rand() * durationSec);
+    events.push({
+      id: `qh_p1_${seq++}`,
+      source: 'github-pr',
+      sender: 'teammate-eu',
+      threadId: `qh_pr_${i + 1}`,
+      title: `Review requested on PR #${800 + i}: Async refactor`,
+      body: `@you Please review when online tomorrow (action required).`,
+      directMention: true,
+      tsMs: baseEpochMs + offsetSec * 1000 + Math.floor(rand() * 800),
+      promptTokens: 220,
+      completionTokens: 85,
+      groundTruthTier: 'P1',
+    });
+  }
+
+  for (let i = 0; i < p2Count; i += 1) {
+    const offsetSec = Math.floor(rand() * durationSec);
+    events.push({
+      id: `qh_p2_${seq++}`,
+      source: i % 2 === 0 ? 'rss' : 'slack-channel',
+      sender: i % 2 === 0 ? 'tech-feed' : 'team-watercooler',
+      threadId: `qh_note_${i + 1}`,
+      title: `Overnight team engineering digest item #${i + 1}`,
+      body: `Asynchronous status summary and benchmark graph #${i + 1}.`,
+      tsMs: baseEpochMs + offsetSec * 1000 + Math.floor(rand() * 800),
+      promptTokens: 240,
+      completionTokens: 80,
+      groundTruthTier: 'P2',
+    });
+  }
+
+  const repos = ['api-core', 'web-ui', 'ml-pipeline'];
+  for (let i = 0; i < stormCount; i += 1) {
+    const repo = repos[i % repos.length];
+    const anchor = [15, 75, 145, 220][i % 4];
+    events.push({
+      id: `qh_storm_${seq++}`,
+      source: i % 2 === 0 ? 'github-webhook' : 'ci-bot',
+      sender: 'nightly-ci-bot',
+      repo,
+      threadId: `${repo}-nightly-build`,
+      title: `Nightly CI matrix job step ${(i % 6) + 1} queued for ${repo}`,
+      body: `Scheduled nightly workflow check_run heartbeat for ${repo} sha deadbeef.`,
+      tsMs: baseEpochMs + (anchor + Math.floor(rand() * 25)) * 1000 + Math.floor(rand() * 800),
+      promptTokens: 190,
+      completionTokens: 70,
+      groundTruthTier: 'DROP',
+    });
+  }
+
+  for (let i = 0; i < spamCount; i += 1) {
+    const offsetSec = Math.floor(rand() * durationSec);
+    events.push({
+      id: `qh_spam_${seq++}`,
+      source: i % 2 === 0 ? 'newsletter' : 'marketing',
+      sender: 'overnight-promo',
+      threadId: `qh_spam_${i + 1}`,
+      title: `Weekly Digest & promotional offer #${i + 1} (unsubscribe)`,
+      body: `Marketing campaign black friday limited time sale #${i + 1}.`,
+      tsMs: baseEpochMs + offsetSec * 1000 + Math.floor(rand() * 800),
+      promptTokens: 310,
+      completionTokens: 90,
+      groundTruthTier: 'DROP',
+    });
+  }
+
+  events.sort((a, b) => a.tsMs - b.tsMs);
+  return events;
+}
+
+/**
+ * Scenario 3 Generator: P0 Cascading Failure Storm (500 events).
+ * Models a realistic multi-service production cascade: 16 distinct root/cascading P0 failures
+ * plus duplicate pager echoes, heavy CI/webhook telemetry floods, and background chatter.
+ */
+export function generateP0CascadeStorm(options = {}) {
+  const eventCount = Math.max(100, Math.min(2000, Math.floor(Number(options.eventCount ?? 500))));
+  const seed = Math.floor(Number(options.seed ?? 20261218));
+  const durationSec = Math.max(60, Math.floor(Number(options.durationSec ?? 300)));
+  const rand = mulberry32(seed);
+  const baseEpochMs = Date.UTC(2026, 11, 16, 14, 0, 0);
+
+  const events = [];
+  let seq = 1;
+
+  const cascadeServices = [
+    { svc: 'postgres-primary', msg: 'SEV0 Production down: replication lag >120s and write stall' },
+    { svc: 'redis-session', msg: 'SEV1 Outage: OOM eviction storm dropping active sessions' },
+    { svc: 'checkout-gateway', msg: 'SEV0 Incident: HTTP 503 error rate 34% — rollback required' },
+    { svc: 'edge-tls-proxy', msg: 'Security alert: TLS handshake failure cascade across EU-West' },
+    { svc: 'billing-worker', msg: 'Urgent: Payment failed storm on Stripe webhook queue' },
+    { svc: 'auth-issuer', msg: 'SEV1 Production outage: JWT signing KMS timeout' },
+    { svc: 'search-cluster', msg: 'SEV1 Outage: shard reallocation cascade saturating IOPS' },
+    { svc: 'k8s-ingress', msg: 'SEV0 Deploy failed on main branch — immediate rollback required' },
+  ];
+
+  const uniqueP0Count = Math.min(18, Math.max(10, Math.round(eventCount * 0.032)));
+  const p0EchoPerIncident = 4; // 16 * 4 = 64 duplicate pager echoes collapsed by L0 while preserving all IDs
+  const p1Count = Math.max(8, Math.round(eventCount * 0.03));
+  const p2Count = Math.round(eventCount * 0.14);
+  const spamCount = Math.round(eventCount * 0.20);
+  const p0TotalRaw = uniqueP0Count * (1 + p0EchoPerIncident);
+  const stormCount = Math.max(0, eventCount - p0TotalRaw - p1Count - p2Count - spamCount);
+
+  // 1. Unique P0 cascading incidents + rapid identical retry echoes (within 10-40s)
+  for (let i = 0; i < uniqueP0Count; i += 1) {
+    const spec = cascadeServices[i % cascadeServices.length];
+    const startSec = 25 + Math.floor((i / uniqueP0Count) * (durationSec - 60));
+    const incidentTag = `INC-${5000 + i}`;
+    const title = `[${incidentTag}] ${spec.svc}: ${spec.msg}`;
+    const body = `Cascading failure wave ${i + 1} on ${spec.svc}; oncall intervention required immediately.`;
+
+    events.push({
+      id: `cas_p0_${seq++}`,
+      source: i % 2 === 0 ? 'pagerduty' : 'alert',
+      sender: i % 2 === 0 ? 'oncall-pagerduty' : 'security-bot',
+      threadId: `cascade_${incidentTag}`,
+      title,
+      body,
+      tsMs: baseEpochMs + startSec * 1000,
+      promptTokens: 225,
+      completionTokens: 90,
+      groundTruthTier: 'P0',
+    });
+
+    for (let e = 0; e < p0EchoPerIncident; e += 1) {
+      events.push({
+        id: `cas_p0_echo_${seq++}`,
+        source: i % 2 === 0 ? 'pagerduty' : 'alert',
+        sender: i % 2 === 0 ? 'oncall-pagerduty' : 'security-bot',
+        threadId: `cascade_${incidentTag}`,
+        title,
+        body,
+        tsMs: baseEpochMs + (startSec + 4 + e * 6) * 1000,
+        promptTokens: 225,
+        completionTokens: 90,
+        groundTruthTier: 'P0',
+      });
+    }
+  }
+
+  for (let i = 0; i < p1Count; i += 1) {
+    const offsetSec = Math.floor(rand() * durationSec);
+    events.push({
+      id: `cas_p1_${seq++}`,
+      source: 'dm',
+      sender: 'sre-peer',
+      threadId: `cas_dm_${i + 1}`,
+      title: `DM: Please approve hotfix mitigation PR #${900 + i}`,
+      body: `@you Action required for secondary service drain.`,
+      directMention: true,
+      tsMs: baseEpochMs + offsetSec * 1000 + Math.floor(rand() * 700),
+      promptTokens: 200,
+      completionTokens: 80,
+      groundTruthTier: 'P1',
+    });
+  }
+
+  for (let i = 0; i < p2Count; i += 1) {
+    const offsetSec = Math.floor(rand() * durationSec);
+    events.push({
+      id: `cas_p2_${seq++}`,
+      source: 'slack-channel',
+      sender: 'ops-status-channel',
+      threadId: `cas_status_${i + 1}`,
+      title: `Regional dashboard snapshot #${i + 1} posted`,
+      body: `Background latency chart update #${i + 1}.`,
+      tsMs: baseEpochMs + offsetSec * 1000 + Math.floor(rand() * 700),
+      promptTokens: 220,
+      completionTokens: 75,
+      groundTruthTier: 'P2',
+    });
+  }
+
+  const repos = ['checkout-svc', 'auth-svc', 'infra-k8s', 'billing-svc'];
+  for (let i = 0; i < stormCount; i += 1) {
+    const repo = repos[i % repos.length];
+    const anchor = [10, 50, 100, 155, 215][i % 5];
+    events.push({
+      id: `cas_storm_${seq++}`,
+      source: i % 2 === 0 ? 'github-webhook' : 'file-watch',
+      sender: 'ops-telemetry-bot',
+      repo,
+      threadId: `${repo}-log-flood`,
+      title: `Autoscaler probe event on ${repo} pod-set`,
+      body: `Health check retry tick ${20000 + i} for ${repo} deployment.`,
+      tsMs: baseEpochMs + (anchor + Math.floor(rand() * 30)) * 1000 + Math.floor(rand() * 700),
+      promptTokens: 185,
+      completionTokens: 65,
+      groundTruthTier: 'DROP',
+    });
+  }
+
+  for (let i = 0; i < spamCount; i += 1) {
+    const offsetSec = Math.floor(rand() * durationSec);
+    events.push({
+      id: `cas_spam_${seq++}`,
+      source: 'ci-bot',
+      sender: 'health-daemon',
+      threadId: `cas_hb_${i + 1}`,
+      title: `Bot heartbeat: auto-sync ok on replica-${(i % 8) + 1}`,
+      body: `Routine check passed; dependabot bump skipped.`,
+      tsMs: baseEpochMs + offsetSec * 1000 + Math.floor(rand() * 700),
+      promptTokens: 160,
+      completionTokens: 60,
+      groundTruthTier: 'DROP',
+    });
+  }
+
+  events.sort((a, b) => a.tsMs - b.tsMs);
+  return events;
+}
+
+async function evaluateScenario({ id, name, stream, rules, concurrency = 1, tokPerSec = 25, asyncProbeDelayMs = 1 }) {
+  const groundTruthP0Ids = new Set(stream.filter((e) => e.groundTruthTier === 'P0').map((e) => e.id));
+
+  const naive = simulateLocalLLMQueue(stream, { concurrency, tokPerSec, prioritize: false });
+  const l0 = runL0Prefilter(stream, rules);
+  const lastSeenByThread = new Map();
+  const scored = l0.survivors.map((ev) => scoreSignalL1(ev, rules, { lastSeenByThread }));
+
+  const p0 = scored.filter((e) => e.tier === 'P0');
+  const p1 = scored.filter((e) => e.tier === 'P1');
+  const p2 = scored.filter((e) => e.tier === 'P2');
+  const l1Dropped = scored.filter((e) => e.tier === 'DROP');
+  const p2Digests = buildBatchDigests(p2, 12);
+
+  const governedJobs = [
+    ...p0.map((e) => ({ ...e, promptTokens: e.promptTokens ?? 210, completionTokens: e.completionTokens ?? 85 })),
+    ...p1.map((e) => ({ ...e, promptTokens: e.promptTokens ?? 210, completionTokens: e.completionTokens ?? 85 })),
+    ...p2Digests.map((d) => ({ ...d, promptTokens: d.estimatedTokens ?? 260, completionTokens: 110 })),
+  ];
+
+  const governed = simulateLocalLLMQueue(governedJobs, { concurrency, tokPerSec, prioritize: true });
+
+  // Real overlapping async concurrency probe (verifies hard semaphore maxObservedConcurrency === concurrency)
+  let liveInFlight = 0;
+  let observedLivePeak = 0;
+  const liveScheduler = new LocalModelScheduler({
+    maxConcurrency: concurrency,
+    maxQueueDepth: 128,
+    maxTokensPerMinute: 100000,
+    summarizer: async (job) => {
+      liveInFlight += 1;
+      if (liveInFlight > observedLivePeak) observedLivePeak = liveInFlight;
+      if (asyncProbeDelayMs > 0) {
+        await new Promise((r) => setTimeout(r, asyncProbeDelayMs));
+      }
+      const out = deterministicLocalSummarizer(job);
+      liveInFlight -= 1;
+      return out;
+    },
+  });
+  await Promise.all(governedJobs.map((j) => liveScheduler.enqueue(j)));
+  await liveScheduler.drain();
+
+  const recalledP0Ids = new Set();
+  for (const item of p0) {
+    for (const cid of item.coalescedIds || [item.id]) {
+      if (groundTruthP0Ids.has(cid)) recalledP0Ids.add(cid);
+    }
+  }
+
+  const p0RecallPct = groundTruthP0Ids.size
+    ? Number(((recalledP0Ids.size / groundTruthP0Ids.size) * 100).toFixed(2))
+    : 100;
+  const llmCallsSavedPct = naive.totalCalls
+    ? Number((((naive.totalCalls - governed.totalCalls) / naive.totalCalls) * 100).toFixed(2))
+    : 0;
+  const p0P95LatencyReductionPct =
+    naive.p0P95WaitMs > 0
+      ? Number((((naive.p0P95WaitMs - governed.p0P95WaitMs) / naive.p0P95WaitMs) * 100).toFixed(2))
+      : 0;
+
+  return {
+    id,
+    name,
+    inputEvents: stream.length,
+    naiveLlmCalls: naive.totalCalls,
+    governedLlmCalls: governed.totalCalls,
+    llmCallsSavedPct,
+    p0Total: groundTruthP0Ids.size,
+    p0Recalled: recalledP0Ids.size,
+    p0RecallPct,
+    naiveP0P95WaitMs: naive.p0P95WaitMs,
+    governedP0P95WaitMs: governed.p0P95WaitMs,
+    p0P95LatencyReductionPct,
+    maxObservedConcurrency: Math.max(liveScheduler.maxObservedConcurrency, observedLivePeak),
+    l0AvgMsPerEvent: l0.stats.avgMsPerEvent,
+    tiers: { p0: p0.length, p1: p1.length, p2Raw: p2.length, p2Digests: p2Digests.length, l1Dropped: l1Dropped.length },
+    processedRecords: liveScheduler.results,
+  };
+}
+
+/**
+ * 3-Scenario Composite Stress Test Suite:
+ *  1) 500-event multi-source burst storm
+ *  2) Nighttime Quiet-Hours / Do-Not-Disturb (focusMode=true)
+ *  3) P0 Cascading Failure Storm (dense multi-service P0 burst + echoes + telemetry flood)
+ */
+export async function runCompositeStressSuite(options = {}) {
+  const concurrency = Math.max(1, Math.floor(Number(options.concurrency ?? 1)));
+  const tokPerSec = Math.max(5, Number(options.tokPerSec ?? 25));
+  const asyncProbeDelayMs = options.asyncProbeDelayMs ?? 1;
+
+  const scenarios = [
+    await evaluateScenario({
+      id: 'burst_500_storm',
+      name: '500-Event Multi-Source Burst Storm',
+      stream: generateSignalStorm({ eventCount: 500, seed: 20261216, durationSec: 300 }),
+      rules: { dedupWindowSec: 120, focusMode: false },
+      concurrency,
+      tokPerSec,
+      asyncProbeDelayMs,
+    }),
+    await evaluateScenario({
+      id: 'quiet_hours_dnd',
+      name: 'Nighttime Quiet-Hours / DND (focusMode=true)',
+      stream: generateQuietHoursStream({ eventCount: 500, seed: 20261217, durationSec: 300 }),
+      rules: { dedupWindowSec: 120, focusMode: true },
+      concurrency,
+      tokPerSec,
+      asyncProbeDelayMs,
+    }),
+    await evaluateScenario({
+      id: 'p0_cascade_incident_storm',
+      name: 'P0 Cascading Failure Storm (16 Incidents + Echo Flood)',
+      stream: generateP0CascadeStorm({ eventCount: 500, seed: 20261218, durationSec: 300 }),
+      rules: { dedupWindowSec: 120, focusMode: false },
+      concurrency,
+      tokPerSec,
+      asyncProbeDelayMs,
+    }),
+  ];
+
+  const allPassInvariants = scenarios.every(
+    (s) =>
+      s.p0RecallPct === 100 &&
+      s.maxObservedConcurrency === concurrency &&
+      s.llmCallsSavedPct > 90
+  );
+
+  return {
+    concurrency,
+    tokPerSec,
+    allPassInvariants,
+    scenarios,
+  };
+}

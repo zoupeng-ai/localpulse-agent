@@ -19,8 +19,11 @@ import {
 } from '../src/engine.mjs';
 import {
   generateSignalStorm,
+  generateQuietHoursStream,
+  generateP0CascadeStorm,
   simulateLocalLLMQueue,
   runStormBenchmark,
+  runCompositeStressSuite,
 } from '../src/benchmark.mjs';
 import { SignalStore } from '../src/store.mjs';
 import { validateLocalEndpoint } from '../src/ollama_adapter.mjs';
@@ -512,4 +515,54 @@ test('28. docs/index.html has zero external CDNs, zero outbound fetch(), and val
   assert.match(html, /id="inpEvents"/);
   assert.match(html, /id="chartLatency"/);
   assert.match(html, /id="chartFunnel"/);
+  assert.ok(html.includes('./architecture.svg'));
+  assert.ok(html.includes('class="suite-nav"'));
+});
+
+test('29. 3-scenario composite stress suite achieves 100% P0 recall, maxObservedConcurrency===1, >90% LLM savings, and WAL zero-loss', async () => {
+  const suite = await runCompositeStressSuite({ concurrency: 1, tokPerSec: 25, asyncProbeDelayMs: 1 });
+  assert.equal(suite.scenarios.length, 3);
+  assert.equal(suite.allPassInvariants, true);
+
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'localpulse-test-wal-'));
+  try {
+    for (const sc of suite.scenarios) {
+      assert.equal(sc.p0RecallPct, 100, `${sc.id} must maintain 100% P0 recall`);
+      assert.equal(sc.maxObservedConcurrency, 1, `${sc.id} must strictly hold maxObservedConcurrency === 1`);
+      assert.ok(sc.llmCallsSavedPct > 90, `${sc.id} must save >90% LLM calls, got ${sc.llmCallsSavedPct}%`);
+      const store = new SignalStore(path.join(tmpDir, `${sc.id}.db`));
+      await store.init();
+      store.saveProcessed(sc.processedRecords);
+      assert.equal(store.listByTier(null).length, sc.processedRecords.length);
+      assert.equal(store.listByTier('P0').length, sc.tiers.p0);
+      store.close();
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('30. CLI `stress --json` works end-to-end with SQLite WAL zero-loss confirmation', () => {
+  const out = execFileSync(
+    process.execPath,
+    [path.join(ROOT, 'bin', 'localpulse.mjs'), 'stress', '--concurrency', '1', '--json'],
+    { encoding: 'utf8' }
+  );
+  const parsed = JSON.parse(out);
+  assert.equal(parsed.allPassInvariants, true);
+  assert.equal(parsed.walZeroLoss, true);
+  assert.equal(parsed.scenarios.length, 3);
+});
+
+test('31. docs/architecture.svg is valid zero-CDN SVG and embedded in README.md and docs/index.html', () => {
+  const svg = fs.readFileSync(path.join(ROOT, 'docs', 'architecture.svg'), 'utf8');
+  assert.ok(svg.trim().startsWith('<svg'));
+  const externalUrls = [...svg.matchAll(/https?:\/\/[^\s"'<>]+/gi)]
+    .map((m) => m[0])
+    .filter((u) => u !== 'http://www.w3.org/2000/svg');
+  assert.deepEqual(externalUrls, [], 'docs/architecture.svg must contain zero external URLs');
+  const readme = fs.readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+  assert.ok(readme.includes('docs/architecture.svg'));
+  assert.ok(generateQuietHoursStream({ eventCount: 200 }).length === 200);
+  assert.ok(generateP0CascadeStorm({ eventCount: 200 }).length === 200);
 });

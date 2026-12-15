@@ -10,8 +10,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import os from 'node:os';
 import { runLocalPulsePipeline } from '../src/engine.mjs';
-import { runStormBenchmark } from '../src/benchmark.mjs';
+import { runCompositeStressSuite, runStormBenchmark } from '../src/benchmark.mjs';
 import { SignalStore } from '../src/store.mjs';
 import { createOllamaSummarizer } from '../src/ollama_adapter.mjs';
 
@@ -55,15 +56,17 @@ function parseJsonl(content) {
 }
 
 function printHelp() {
-  console.log(`LocalPulse CLI v1.0.0 — Low-Concurrency Local Personal Agent Async Signal Engine
+  console.log(`LocalPulse CLI v1.2.0 — Low-Concurrency Local Personal Agent Async Signal Engine
 
 Usage:
-  localpulse bench [--events 500] [--concurrency 1] [--tok-per-sec 25] [--dedup-window 120] [--json]
+  localpulse bench  [--events 500] [--concurrency 1] [--tok-per-sec 25] [--dedup-window 120] [--json]
+  localpulse stress [--concurrency 1] [--tok-per-sec 25] [--json]
   localpulse triage <events.jsonl> [--rules rules.json] [--concurrency 1] [--db store.db] [--ollama http://127.0.0.1:11434/v1] [--model qwen2.5:7b] [--json]
-  localpulse demo [--json]
+  localpulse demo   [--json]
 
 Examples:
   node bin/localpulse.mjs bench --events 500 --concurrency 1
+  node bin/localpulse.mjs stress --concurrency 1
   node bin/localpulse.mjs triage samples/events_sample.jsonl --rules samples/rules_sample.json
   node bin/localpulse.mjs demo`);
 }
@@ -148,6 +151,56 @@ async function cmdTriage(positional, flags) {
   }
 }
 
+async function cmdStress(flags) {
+  const suite = await runCompositeStressSuite({
+    concurrency: flags.concurrency ? Number(flags.concurrency) : 1,
+    tokPerSec: flags['tok-per-sec'] ? Number(flags['tok-per-sec']) : 25,
+  });
+
+  // Verify SQLite WAL zero-loss persistence across all 3 scenarios
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'localpulse-stress-wal-'));
+  let walBackend = 'unknown';
+  let walZeroLoss = true;
+  try {
+    for (const sc of suite.scenarios) {
+      const dbPath = path.join(tmpDir, `${sc.id}.db`);
+      const store = new SignalStore(dbPath);
+      walBackend = await store.init();
+      store.saveProcessed(sc.processedRecords);
+      const persistedAll = store.listByTier(null);
+      const persistedP0 = store.listByTier('P0');
+      sc.walBackend = walBackend;
+      sc.walPersistedCount = persistedAll.length;
+      sc.walP0PersistedCount = persistedP0.length;
+      sc.walZeroLoss =
+        persistedAll.length === sc.processedRecords.length &&
+        persistedP0.length === sc.tiers.p0;
+      if (!sc.walZeroLoss) walZeroLoss = false;
+      store.close();
+      delete sc.processedRecords;
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+
+  suite.walBackend = walBackend;
+  suite.walZeroLoss = walZeroLoss;
+
+  if (flags.json) {
+    console.log(JSON.stringify(suite, null, 2));
+    return;
+  }
+
+  console.log(`LocalPulse 3-Scenario Composite Stress Suite (concurrency=${suite.concurrency}, ${suite.tokPerSec} tok/s, store=${suite.walBackend})`);
+  console.log('----------------------------------------------------------------------------------------');
+  for (const sc of suite.scenarios) {
+    console.log(`[${sc.id}] ${sc.name}`);
+    console.log(`  Events -> LLM Calls : ${sc.inputEvents} -> ${sc.governedLlmCalls} (Saved ${sc.llmCallsSavedPct}%)`);
+    console.log(`  P0 Recall / Wait    : ${sc.p0Recalled}/${sc.p0Total} (${sc.p0RecallPct}%) | P0 P95 ${formatMs(sc.naiveP0P95WaitMs)} -> ${formatMs(sc.governedP0P95WaitMs)} (-${sc.p0P95LatencyReductionPct}%)`);
+    console.log(`  Concurrency / WAL   : maxObserved=${sc.maxObservedConcurrency}/${suite.concurrency} | WAL persisted ${sc.walPersistedCount}/${sc.governedLlmCalls} (P0=${sc.walP0PersistedCount}, zeroLoss=${sc.walZeroLoss})`);
+  }
+}
+
 async function cmdDemo(flags) {
   const sampleEvents = path.resolve(__dirname, '..', 'samples', 'events_sample.jsonl');
   const sampleRules = path.resolve(__dirname, '..', 'samples', 'rules_sample.json');
@@ -158,6 +211,8 @@ async function main() {
   const { cmd, positional, flags } = parseArgs(process.argv);
   if (cmd === 'bench') {
     await cmdBench(flags);
+  } else if (cmd === 'stress') {
+    await cmdStress(flags);
   } else if (cmd === 'triage') {
     await cmdTriage(positional, flags);
   } else if (cmd === 'demo') {

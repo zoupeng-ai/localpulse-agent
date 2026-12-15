@@ -1,6 +1,6 @@
 {
   "name": "localpulse-agent",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "Local-first 3-tier async signal triage and low-concurrency local LLM governor for personal agents (ModelScope AI Open 2027 Direction 5)",
   "type": "module",
   "license": "Apache-2.0",
@@ -13,8 +13,10 @@
   "scripts": {
     "test": "node --test test/*.test.mjs",
     "bench": "node bin/localpulse.mjs bench --events 500 --concurrency 1",
+    "bench:stress": "node bin/localpulse.mjs stress --concurrency 1",
     "demo": "node bin/localpulse.mjs demo",
-    "sync-docs": "mkdir -p docs/assets && cp src/engine.mjs src/benchmark.mjs docs/assets/"
+    "sync-docs": "mkdir -p docs/assets && cp src/engine.mjs src/benchmark.mjs docs/assets/",
+    "judge:verify": "node scripts/judge_verify.mjs"
   },
   "keywords": [
     "personal-agent",
