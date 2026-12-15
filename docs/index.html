@@ -245,10 +245,22 @@
     }
     footer a { color: var(--accent); text-decoration: none; }
     footer a:hover { text-decoration: underline; }
+    .suite-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 12px;margin-bottom:14px;border-radius:10px;border:1px solid var(--border);background:var(--panel);font-size:12px}
+    .suite-nav .suite-lbl{font-weight:700;color:var(--muted);margin-right:4px}
+    .suite-nav a{color:var(--accent);text-decoration:none;padding:3px 9px;border-radius:999px;border:1px solid transparent;font-weight:600}
+    .suite-nav a:hover{border-color:var(--accent)}
+    .suite-nav a[aria-current="page"]{background:var(--accent);color:#0b1020}
   </style>
 </head>
 <body>
   <div class="wrap">
+    <nav class="suite-nav" aria-label="ModelScope AI Open 2027 Trio">
+      <span class="suite-lbl">ModelScope 2027 Trio:</span>
+      <a href="https://zoupeng-ai.github.io/agent-workload-sim/">AgentWorkloadSim Dir 3</a>
+      <a href="https://zoupeng-ai.github.io/localpulse-agent/" aria-current="page">LocalPulse Dir 5</a>
+      <a href="https://zoupeng-ai.github.io/taskforge-bench/">TaskForge Dir 8</a>
+      <a href="https://zoupeng-ai.github.io/">All Tools Hub &rarr;</a>
+    </nav>
     <header>
       <div class="brand">
         <h1>LocalPulse <span class="badge">Apache-2.0 · ModelScope AI Open 2027 D5</span></h1>
