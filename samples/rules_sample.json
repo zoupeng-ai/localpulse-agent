@@ -1,0 +1,21 @@
+{
+  "dedupWindowSec": 120,
+  "nearDupMaxHamming": 3,
+  "noveltyDecayWindowSec": 600,
+  "deadlineUrgentMinutes": 20,
+  "focusMode": false,
+  "vipSenders": [
+    "oncall",
+    "pagerduty",
+    "security-bot",
+    "vp-eng",
+    "calendar-alarm",
+    "stripe-billing",
+    "maint-lead"
+  ],
+  "mutedSources": [
+    "newsletter",
+    "marketing",
+    "promo"
+  ]
+}

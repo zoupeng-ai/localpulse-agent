@@ -1,0 +1,658 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LocalPulse — Low-Concurrency Local Personal Agent Signal Engine</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --surface: #131a2e;
+      --surface-2: #1b2440;
+      --border: #2a365c;
+      --text: #e8eefc;
+      --muted: #9aa7c7;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --p0: #ef4444;
+      --p1: #f59e0b;
+      --p2: #38bdf8;
+      --drop: #64748b;
+    }
+    [data-theme="light"] {
+      --bg: #f4f7fb;
+      --surface: #ffffff;
+      --surface-2: #eef2fa;
+      --border: #d5deee;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #0284c7;
+      --accent-2: #4f46e5;
+      --ok: #059669;
+      --warn: #d97706;
+      --danger: #dc2626;
+      --p0: #dc2626;
+      --p1: #d97706;
+      --p2: #0284c7;
+      --drop: #64748b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px 18px 48px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 20px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.55rem;
+      letter-spacing: -0.02em;
+    }
+    .brand p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      vertical-align: middle;
+      margin-left: 6px;
+    }
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      padding: 7px 12px;
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #06121f;
+      border-color: var(--accent);
+    }
+    .privacy-note {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--ok);
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 14px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 18px;
+    }
+    .ctrl label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.84rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+    }
+    .ctrl span.val { color: var(--accent); font-variant-numeric: tabular-nums; }
+    .ctrl input[type="range"] { width: 100%; accent-color: var(--accent); }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .kpi {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .kpi .label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi .num { font-size: 1.65rem; font-weight: 800; margin: 4px 0; font-variant-numeric: tabular-nums; }
+    .kpi .sub { font-size: 0.8rem; color: var(--muted); }
+    .kpi.ok .num { color: var(--ok); }
+    .kpi.accent .num { color: var(--accent); }
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 16px;
+      margin-bottom: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 1.02rem;
+    }
+    .chart-box { width: 100%; overflow-x: auto; }
+    .arch-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    .tier-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+    .tier-box h3 { margin: 0 0 6px; font-size: 0.92rem; color: var(--accent); }
+    .tier-box p { margin: 0; font-size: 0.83rem; color: var(--muted); }
+    .feed-tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+    }
+    .pill.active { background: var(--accent); color: #06121f; border-color: var(--accent); }
+    .feed-list {
+      display: grid;
+      gap: 8px;
+      max-height: 420px;
+      overflow-y: auto;
+    }
+    .feed-item {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 0.85rem;
+    }
+    .feed-top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .tag {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #fff;
+    }
+    .tag.P0 { background: var(--p0); }
+    .tag.P1 { background: var(--p1); color: #0b1020; }
+    .tag.P2 { background: var(--p2); color: #06121f; }
+    .tag.DROP { background: var(--drop); }
+    .meta { font-size: 0.76rem; color: var(--muted); }
+    footer {
+      margin-top: 28px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    footer a { color: var(--accent); text-decoration: none; }
+    footer a:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand">
+        <h1>LocalPulse <span class="badge">Apache-2.0 · ModelScope AI Open 2027 D5</span></h1>
+        <p id="subtitle">3-Tier Local-First Async Signal Triage &amp; Low-Concurrency Local LLM Governor (Concurrency = 1..4)</p>
+      </div>
+      <div class="toolbar">
+        <button id="btnLang" type="button">中文 / EN</button>
+        <button id="btnTheme" type="button">Light / Dark</button>
+        <button id="btnExport" type="button">Export JSON</button>
+        <button id="btnRun" class="primary" type="button">Run Benchmark</button>
+      </div>
+    </header>
+
+    <div class="privacy-note" id="privacyNote">
+      100% browser-local deterministic simulation — zero external CDNs, zero API keys, zero network uploads. Run live Ollama / llama.cpp via the Node.js CLI (<code>--ollama http://127.0.0.1:11434/v1</code>).
+    </div>
+
+    <section class="controls" aria-label="Simulation Controls">
+      <div class="ctrl">
+        <label><span data-i18n="ctrlEvents">Event Burst Size</span> <span class="val" id="valEvents">500</span></label>
+        <input id="inpEvents" type="range" min="100" max="2000" step="100" value="500" />
+      </div>
+      <div class="ctrl">
+        <label><span data-i18n="ctrlConc">Local Model Concurrency</span> <span class="val" id="valConc">1</span></label>
+        <input id="inpConc" type="range" min="1" max="4" step="1" value="1" />
+      </div>
+      <div class="ctrl">
+        <label><span data-i18n="ctrlSpeed">Local Model Speed (tok/s)</span> <span class="val" id="valSpeed">25</span></label>
+        <input id="inpSpeed" type="range" min="10" max="80" step="5" value="25" />
+      </div>
+      <div class="ctrl">
+        <label><span data-i18n="ctrlWindow">Dedup / Coalesce Window (s)</span> <span class="val" id="valWindow">120</span></label>
+        <input id="inpWindow" type="range" min="10" max="600" step="10" value="120" />
+      </div>
+    </section>
+
+    <section class="kpi-grid">
+      <div class="kpi ok">
+        <div class="label" data-i18n="kpiSaved">Local LLM Calls Saved</div>
+        <div class="num" id="kpiSavedVal">--</div>
+        <div class="sub" id="kpiSavedSub">--</div>
+      </div>
+      <div class="kpi accent">
+        <div class="label" data-i18n="kpiLatency">P0 Urgent P95 Wait Latency</div>
+        <div class="num" id="kpiLatencyVal">--</div>
+        <div class="sub" id="kpiLatencySub">--</div>
+      </div>
+      <div class="kpi ok">
+        <div class="label" data-i18n="kpiRecall">P0 Urgent Recall</div>
+        <div class="num" id="kpiRecallVal">--</div>
+        <div class="sub" id="kpiRecallSub">--</div>
+      </div>
+      <div class="kpi accent">
+        <div class="label" data-i18n="kpiQueue">Peak Queue Collapse</div>
+        <div class="num" id="kpiQueueVal">--</div>
+        <div class="sub" id="kpiQueueSub">--</div>
+      </div>
+    </section>
+
+    <section class="charts-grid">
+      <div class="card">
+        <h2 data-i18n="chartLatencyTitle">P0 Urgent Wait Latency: Naive FIFO vs LocalPulse</h2>
+        <div class="chart-box" id="chartLatency"></div>
+      </div>
+      <div class="card">
+        <h2 data-i18n="chartFunnelTitle">3-Tier Signal Funnel (Zero-LLM Filter &amp; Digest Collapse)</h2>
+        <div class="chart-box" id="chartFunnel"></div>
+      </div>
+    </section>
+
+    <section class="arch-grid">
+      <div class="tier-box">
+        <h3 data-i18n="l0Title">L0 Deterministic Prefilter (&lt;2ms)</h3>
+        <p data-i18n="l0Desc">Exact FNV-1a content hash, 32-bit SimHash near-duplicate collapse, muted-source drop, and thread/repo burst coalescing.</p>
+      </div>
+      <div class="tier-box">
+        <h3 data-i18n="l1Title">L1 Rule &amp; Novelty Priority Scorer</h3>
+        <p data-i18n="l1Desc">Scores authority, imminent deadlines, urgent keywords, and novelty decay into P0 / P1 / P2 / DROP — cutting 85-95% of noise before the LLM.</p>
+      </div>
+      <div class="tier-box">
+        <h3 data-i18n="l2Title">L2 Concurrency=1..2 Priority Governor</h3>
+        <p data-i18n="l2Desc">Strict maxConcurrency semaphore + P0 priority preemption + per-minute token budget + P2 dead-letter backpressure.</p>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2 data-i18n="feedTitle">Live Triaged Signal Feed Inspector</h2>
+      <div class="feed-tabs" id="feedTabs">
+        <button class="pill active" data-tier="P0" type="button">P0 Urgent (<span id="cntP0">0</span>)</button>
+        <button class="pill" data-tier="P1" type="button">P1 Actionable (<span id="cntP1">0</span>)</button>
+        <button class="pill" data-tier="P2" type="button">P2 Batch Digests (<span id="cntP2">0</span>)</button>
+        <button class="pill" data-tier="DROP" type="button">Filtered / Dropped (<span id="cntDrop">0</span>)</button>
+      </div>
+      <div class="feed-list" id="feedList"></div>
+    </section>
+
+    <footer>
+      <div>LocalPulse · Apache-2.0 · Zero-CDN Offline Workbench</div>
+      <div>
+        <a href="https://zoupeng-ai.github.io/agent-workload-sim/" target="_blank" rel="noopener">AgentWorkloadSim (D3)</a>
+        &nbsp;·&nbsp;
+        <a href="https://zoupeng-ai.github.io/" target="_blank" rel="noopener">All Tools Hub (zoupeng-ai.github.io)</a>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module">
+    import { runStormBenchmark } from './assets/benchmark.mjs';
+
+    const I18N = {
+      en: {
+        subtitle: '3-Tier Local-First Async Signal Triage & Low-Concurrency Local LLM Governor (Concurrency = 1..4)',
+        privacyNote: '100% browser-local deterministic simulation — zero external CDNs, zero API keys, zero network uploads. Run live Ollama / llama.cpp via the Node.js CLI (--ollama http://127.0.0.1:11434/v1).',
+        ctrlEvents: 'Event Burst Size',
+        ctrlConc: 'Local Model Concurrency',
+        ctrlSpeed: 'Local Model Speed (tok/s)',
+        ctrlWindow: 'Dedup / Coalesce Window (s)',
+        kpiSaved: 'Local LLM Calls Saved',
+        kpiLatency: 'P0 Urgent P95 Wait Latency',
+        kpiRecall: 'P0 Urgent Recall',
+        kpiQueue: 'Peak Queue Collapse',
+        chartLatencyTitle: 'P0 Urgent Wait Latency: Naive FIFO vs LocalPulse',
+        chartFunnelTitle: '3-Tier Signal Funnel (Zero-LLM Filter & Digest Collapse)',
+        l0Title: 'L0 Deterministic Prefilter (<2ms)',
+        l0Desc: 'Exact FNV-1a content hash, 32-bit SimHash near-duplicate collapse, muted-source drop, and thread/repo burst coalescing.',
+        l1Title: 'L1 Rule & Novelty Priority Scorer',
+        l1Desc: 'Scores authority, imminent deadlines, urgent keywords, and novelty decay into P0 / P1 / P2 / DROP — cutting 85-95% of noise before the LLM.',
+        l2Title: 'L2 Concurrency=1..2 Priority Governor',
+        l2Desc: 'Strict maxConcurrency semaphore + P0 priority preemption + per-minute token budget + P2 dead-letter backpressure.',
+        feedTitle: 'Live Triaged Signal Feed Inspector',
+        btnRun: 'Run Benchmark',
+        btnExport: 'Export JSON',
+      },
+      zh: {
+        subtitle: '面向低并发本地小模型的三层异步信号分流与个人智能体调度引擎（并发度 = 1..4）',
+        privacyNote: '100% 浏览器本地确定性仿真 — 零外部 CDN、零 API Key、零数据上传。命令行模式可通过 --ollama http://127.0.0.1:11434/v1 接入本地 Ollama / llama.cpp。',
+        ctrlEvents: '异步突发事件总量',
+        ctrlConc: '本地模型最大并发度',
+        ctrlSpeed: '本地模型推理速度 (tok/s)',
+        ctrlWindow: '去重 / 聚合时间窗口 (秒)',
+        kpiSaved: '本地 LLM 调用节省率',
+        kpiLatency: 'P0 紧急信号 P95 等待延迟',
+        kpiRecall: 'P0 紧急信号召回率',
+        kpiQueue: '峰值队列积压削减',
+        chartLatencyTitle: 'P0 紧急信号等待延迟对比：朴素 FIFO vs LocalPulse',
+        chartFunnelTitle: '三层信号漏斗（零模型去重 + 规则过滤 + 批次摘要）',
+        l0Title: 'L0 确定性预过滤（<2ms/条）',
+        l0Desc: 'FNV-1a 精确哈希去重、32位 SimHash 近似去重、静音来源拦截与同仓库/同线程风暴聚合。',
+        l1Title: 'L1 规则与新颖度优先级评分器',
+        l1Desc: '结合发送者权重、临近截止时间、紧急关键词与新颖度衰减，分为 P0 / P1 / P2 / DROP，在调用模型前削减 85-95% 噪音。',
+        l2Title: 'L2 低并发优先级抢占调度器',
+        l2Desc: '严格限制并发信号量（默认并发=1），P0 紧急任务抢占插队，配合 Token 预算与 P2 死信背压保护。',
+        feedTitle: '实时分级信号流检视器',
+        btnRun: '运行压测',
+        btnExport: '导出 JSON',
+      },
+    };
+
+    let lang = 'en';
+    let activeTier = 'P0';
+    let lastReport = null;
+
+    const $ = (id) => document.getElementById(id);
+
+    function formatMs(ms) {
+      if (ms >= 60000) return `${(ms / 60000).toFixed(1)}m`;
+      if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
+      return `${Math.round(ms)}ms`;
+    }
+
+    function escapeXml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function applyI18n() {
+      const dict = I18N[lang];
+      $('subtitle').textContent = dict.subtitle;
+      $('privacyNote').textContent = dict.privacyNote;
+      $('btnRun').textContent = dict.btnRun;
+      $('btnExport').textContent = dict.btnExport;
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const key = el.getAttribute('data-i18n');
+        if (dict[key]) el.textContent = dict[key];
+      });
+    }
+
+    function renderLatencyChart(report) {
+      const rows = [
+        { label: 'Naive FIFO (P95)', value: report.naive.p0P95WaitMs, color: '#f87171' },
+        { label: 'Naive FIFO (Max)', value: report.naive.p0MaxWaitMs, color: '#fb7185' },
+        { label: 'LocalPulse (P95)', value: report.localPulse.p0P95WaitMs, color: '#34d399' },
+        { label: 'LocalPulse (Max)', value: report.localPulse.p0MaxWaitMs, color: '#38bdf8' },
+      ];
+      const maxVal = Math.max(100, ...rows.map((r) => r.value));
+      const w = 520;
+      const barMaxW = 290;
+      const rowH = 38;
+      const h = rows.length * rowH + 22;
+
+      const bars = rows
+        .map((r, i) => {
+          const y = 14 + i * rowH;
+          const bw = Math.max(4, Math.round((r.value / maxVal) * barMaxW));
+          return `
+            <text x="8" y="${y + 18}" fill="currentColor" font-size="12" font-weight="600">${escapeXml(r.label)}</text>
+            <rect x="148" y="${y + 4}" width="${bw}" height="20" rx="5" fill="${r.color}" />
+            <text x="${156 + bw}" y="${y + 18}" fill="currentColor" font-size="12" font-weight="700">${escapeXml(formatMs(r.value))}</text>
+          `;
+        })
+        .join('');
+
+      $('chartLatency').innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="P0 Latency Comparison">${bars}</svg>`;
+    }
+
+    function renderFunnelChart(report) {
+      const f = report.funnel;
+      const l0Cut = f.l0ExactDedup + f.l0NearDedup + f.l0BurstCoalesced + f.l0MutedDropped;
+      const rows = [
+        { label: 'Raw Stream', value: f.inputEvents, color: '#818cf8' },
+        { label: 'L0 Dedup/Mute', value: l0Cut, color: '#64748b' },
+        { label: 'L1 Noise Drop', value: f.l1Dropped, color: '#94a3b8' },
+        { label: 'P2 Batch Digests', value: f.p2DigestCalls, color: '#38bdf8' },
+        { label: 'P1 Actionable', value: f.p1Count, color: '#fbbf24' },
+        { label: 'P0 Urgent Preempt', value: f.p0Count, color: '#ef4444' },
+        { label: 'Final LLM Calls', value: report.localPulse.llmCalls, color: '#34d399' },
+      ];
+      const maxVal = Math.max(1, f.inputEvents);
+      const w = 520;
+      const barMaxW = 290;
+      const rowH = 30;
+      const h = rows.length * rowH + 18;
+
+      const bars = rows
+        .map((r, i) => {
+          const y = 10 + i * rowH;
+          const bw = Math.max(4, Math.round((r.value / maxVal) * barMaxW));
+          return `
+            <text x="8" y="${y + 16}" fill="currentColor" font-size="12" font-weight="600">${escapeXml(r.label)}</text>
+            <rect x="148" y="${y + 3}" width="${bw}" height="17" rx="4" fill="${r.color}" />
+            <text x="${156 + bw}" y="${y + 16}" fill="currentColor" font-size="12" font-weight="700">${r.value}</text>
+          `;
+        })
+        .join('');
+
+      $('chartFunnel').innerHTML = `<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="3-Tier Funnel">${bars}</svg>`;
+    }
+
+    function renderFeed() {
+      const listEl = $('feedList');
+      listEl.textContent = '';
+      if (!lastReport) return;
+
+      const bucket =
+        activeTier === 'P0'
+          ? lastReport.samples.p0
+          : activeTier === 'P1'
+            ? lastReport.samples.p1
+            : activeTier === 'P2'
+              ? lastReport.samples.p2Digests
+              : lastReport.samples.dropped;
+
+      if (!bucket.length) {
+        const empty = document.createElement('div');
+        empty.className = 'feed-item';
+        empty.textContent = lang === 'zh' ? '当前档位暂无样本。' : 'No sample items in this tier.';
+        listEl.appendChild(empty);
+        return;
+      }
+
+      for (const item of bucket) {
+        const row = document.createElement('div');
+        row.className = 'feed-item';
+
+        const top = document.createElement('div');
+        top.className = 'feed-top';
+
+        const left = document.createElement('div');
+        const badge = document.createElement('span');
+        badge.className = `tag ${activeTier}`;
+        badge.textContent = activeTier;
+        left.appendChild(badge);
+
+        const titleSpan = document.createElement('strong');
+        titleSpan.textContent = ` ${item.title || '(untitled)'}`;
+        left.appendChild(titleSpan);
+
+        const right = document.createElement('span');
+        right.className = 'meta';
+        const extra =
+          item.coalescedCount && item.coalescedCount > 1
+            ? ` · coalesced ${item.coalescedCount}x`
+            : '';
+        right.textContent = `${item.source || 'unknown'} / ${item.sender || 'unknown'}${extra}`;
+
+        top.appendChild(left);
+        top.appendChild(right);
+        row.appendChild(top);
+
+        const body = document.createElement('div');
+        body.className = 'meta';
+        const reasonStr = Array.isArray(item.reasons) && item.reasons.length
+          ? `Rules: ${item.reasons.join(', ')}`
+          : item.l0Reason
+            ? `L0 Filter: ${item.l0Reason}`
+            : item.body || '';
+        body.textContent = reasonStr;
+        row.appendChild(body);
+
+        listEl.appendChild(row);
+      }
+    }
+
+    async function runAndRender() {
+      const eventCount = Number($('inpEvents').value);
+      const concurrency = Number($('inpConc').value);
+      const tokPerSec = Number($('inpSpeed').value);
+      const dedupWindowSec = Number($('inpWindow').value);
+
+      $('valEvents').textContent = String(eventCount);
+      $('valConc').textContent = String(concurrency);
+      $('valSpeed').textContent = String(tokPerSec);
+      $('valWindow').textContent = String(dedupWindowSec);
+
+      const report = await runStormBenchmark({
+        eventCount,
+        concurrency,
+        tokPerSec,
+        dedupWindowSec,
+      });
+      lastReport = report;
+
+      $('kpiSavedVal').textContent = `${report.summary.llmCallsSavedPct}%`;
+      $('kpiSavedSub').textContent = `${report.naive.llmCalls} -> ${report.localPulse.llmCalls} calls (conc ${report.localPulse.maxObservedConcurrency}/${concurrency})`;
+
+      $('kpiLatencyVal').textContent = formatMs(report.localPulse.p0P95WaitMs);
+      $('kpiLatencySub').textContent = `vs Naive ${formatMs(report.naive.p0P95WaitMs)} (-${report.summary.p0P95LatencyReductionPct}%)`;
+
+      $('kpiRecallVal').textContent = `${report.summary.p0RecallPct}%`;
+      $('kpiRecallSub').textContent = `${report.summary.p0Recalled}/${report.summary.p0Total} urgent signals preserved`;
+
+      $('kpiQueueVal').textContent = `-${report.summary.queueCollapsePct}%`;
+      $('kpiQueueSub').textContent = `Peak ${report.naive.peakQueueDepth} -> ${report.localPulse.peakQueueDepth} (L0 ${report.funnel.l0AvgMsPerEvent}ms/ev)`;
+
+      $('cntP0').textContent = String(report.funnel.p0Count);
+      $('cntP1').textContent = String(report.funnel.p1Count);
+      $('cntP2').textContent = String(report.funnel.p2DigestCalls);
+      $('cntDrop').textContent = String(
+        report.funnel.l0ExactDedup +
+          report.funnel.l0NearDedup +
+          report.funnel.l0BurstCoalesced +
+          report.funnel.l0MutedDropped +
+          report.funnel.l1Dropped
+      );
+
+      renderLatencyChart(report);
+      renderFunnelChart(report);
+      renderFeed();
+    }
+
+    ['inpEvents', 'inpConc', 'inpSpeed', 'inpWindow'].forEach((id) => {
+      $(id).addEventListener('input', () => {
+        runAndRender();
+      });
+    });
+
+    $('btnRun').addEventListener('click', () => runAndRender());
+
+    $('btnLang').addEventListener('click', () => {
+      lang = lang === 'en' ? 'zh' : 'en';
+      applyI18n();
+      renderFeed();
+    });
+
+    $('btnTheme').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      document.documentElement.setAttribute('data-theme', next);
+    });
+
+    $('btnExport').addEventListener('click', () => {
+      if (!lastReport) return;
+      const blob = new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `localpulse-benchmark-${lastReport.config.eventCount}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    $('feedTabs').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-tier]');
+      if (!btn) return;
+      activeTier = btn.getAttribute('data-tier');
+      document.querySelectorAll('#feedTabs .pill').forEach((p) => p.classList.remove('active'));
+      btn.classList.add('active');
+      renderFeed();
+    });
+
+    applyI18n();
+    runAndRender();
+  </script>
+</body>
+</html>
